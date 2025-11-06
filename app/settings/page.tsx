@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Sidebar from '@/components/Sidebar';
 
 interface Settings {
@@ -17,6 +17,7 @@ export default function SettingsPage() {
   });
   const [isSaving, setIsSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState('');
+  const timeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
     loadSettings();
@@ -37,6 +38,11 @@ export default function SettingsPage() {
     setIsSaving(true);
     setSaveMessage('');
 
+    // Clear any existing timeout
+    if (timeoutRef.current) {
+      clearTimeout(timeoutRef.current);
+    }
+
     try {
       await fetch('/api/settings', {
         method: 'POST',
@@ -44,7 +50,10 @@ export default function SettingsPage() {
         body: JSON.stringify(settings),
       });
       setSaveMessage('Settings saved successfully!');
-      setTimeout(() => setSaveMessage(''), 3000);
+      timeoutRef.current = setTimeout(() => {
+        setSaveMessage('');
+        timeoutRef.current = null;
+      }, 3000);
     } catch (error) {
       console.error('Failed to save settings:', error);
       setSaveMessage('Failed to save settings');
@@ -52,6 +61,15 @@ export default function SettingsPage() {
       setIsSaving(false);
     }
   };
+
+  // Cleanup timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (timeoutRef.current) {
+        clearTimeout(timeoutRef.current);
+      }
+    };
+  }, []);
 
   return (
     <div style={{ display: 'flex' }}>

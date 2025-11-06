@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 
 interface Conversation {
   id: string;
@@ -15,9 +15,22 @@ export default function Sidebar() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [isCreating, setIsCreating] = useState(false);
   const pathname = usePathname();
+  const router = useRouter();
 
   useEffect(() => {
     loadConversations();
+
+    // Listen for custom event when new conversation is created
+    const handleConversationCreated = () => {
+      loadConversations();
+    };
+
+    window.addEventListener('conversationCreated', handleConversationCreated);
+
+    // Cleanup event listener on unmount
+    return () => {
+      window.removeEventListener('conversationCreated', handleConversationCreated);
+    };
   }, []);
 
   const loadConversations = async () => {
@@ -43,7 +56,11 @@ export default function Sidebar() {
       const data = await response.json();
 
       await loadConversations();
-      window.location.href = `/chat/${data.conversation.id}`;
+
+      // Dispatch custom event to notify other components
+      window.dispatchEvent(new CustomEvent('conversationCreated'));
+
+      router.push(`/chat/${data.conversation.id}`);
     } catch (error) {
       console.error('Failed to create conversation:', error);
     } finally {
@@ -64,7 +81,7 @@ export default function Sidebar() {
       await loadConversations();
 
       if (pathname === `/chat/${id}`) {
-        window.location.href = '/';
+        router.push('/');
       }
     } catch (error) {
       console.error('Failed to delete conversation:', error);

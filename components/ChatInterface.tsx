@@ -23,9 +23,15 @@ export default function ChatInterface({ conversationId }: ChatInterfaceProps) {
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const sendAbortControllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    loadMessages();
+    const abortController = new AbortController();
+    loadMessages(abortController.signal);
+
+    return () => {
+      abortController.abort();
+    };
   }, [conversationId]);
 
   useEffect(() => {
@@ -36,12 +42,18 @@ export default function ChatInterface({ conversationId }: ChatInterfaceProps) {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   };
 
-  const loadMessages = async () => {
+  const loadMessages = async (signal?: AbortSignal) => {
     try {
-      const response = await fetch(`/api/conversations/${conversationId}`);
+      const response = await fetch(`/api/conversations/${conversationId}`, {
+        signal,
+      });
       const data = await response.json();
       setMessages(data.messages);
     } catch (error) {
+      // Ignore abort errors
+      if (error instanceof Error && error.name === 'AbortError') {
+        return;
+      }
       console.error('Failed to load messages:', error);
     }
   };
@@ -53,6 +65,15 @@ export default function ChatInterface({ conversationId }: ChatInterfaceProps) {
     const userMessage = input;
     setInput('');
     setIsLoading(true);
+
+    // Abort any previous send request
+    if (sendAbortControllerRef.current) {
+      sendAbortControllerRef.current.abort();
+    }
+
+    // Create new AbortController for this request
+    sendAbortControllerRef.current = new AbortController();
+    const signal = sendAbortControllerRef.current.signal;
 
     // Optimistically add user message
     const tempUserMessage: Message = {
@@ -71,6 +92,7 @@ export default function ChatInterface({ conversationId }: ChatInterfaceProps) {
           conversation_id: conversationId,
           message: userMessage,
         }),
+        signal,
       });
 
       if (!response.ok) {
@@ -82,10 +104,15 @@ export default function ChatInterface({ conversationId }: ChatInterfaceProps) {
       // Reload all messages to get the correct data from the server
       await loadMessages();
     } catch (error) {
+      // Ignore abort errors
+      if (error instanceof Error && error.name === 'AbortError') {
+        return;
+      }
       console.error('Failed to send message:', error);
       alert('Failed to send message. Please try again.');
     } finally {
       setIsLoading(false);
+      sendAbortControllerRef.current = null;
     }
   };
 
@@ -212,8 +239,9 @@ export default function ChatInterface({ conversationId }: ChatInterfaceProps) {
                 <ReactMarkdown
                   className="markdown"
                   components={{
-                    code({ node, inline, className, children, ...props }) {
+                    code({ node, className, children, ...props }: any) {
                       const match = /language-(\w+)/.exec(className || '');
+                      const inline = props.inline;
                       return !inline && match ? (
                         <SyntaxHighlighter
                           style={vscDarkPlus as any}
