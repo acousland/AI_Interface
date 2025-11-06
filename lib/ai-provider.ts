@@ -41,8 +41,8 @@ async function chatWithAnthropic(
       max_tokens: 4096,
       system: systemMessage,
       messages: conversationMessages,
-      tools: tools as any,
-    });
+      ...(tools.length > 0 ? { tools: tools as any } : {}),
+    } as any);
 
     let content = '';
     const toolCalls: any[] = [];
@@ -52,16 +52,17 @@ async function chatWithAnthropic(
       if (block.type === 'text') {
         content += block.text;
       } else if (block.type === 'tool_use') {
+        const toolBlock = block as any; // Type assertion for tool use block
         toolCalls.push({
-          id: block.id,
-          name: block.name,
-          input: block.input,
+          id: toolBlock.id,
+          name: toolBlock.name,
+          input: toolBlock.input,
         });
 
         // Execute tool
-        const result = await executeTool(block.name, block.input);
+        const result = await executeTool(toolBlock.name, toolBlock.input);
         toolResults.push({
-          tool_use_id: block.id,
+          tool_use_id: toolBlock.id,
           content: result,
         });
       }
